@@ -1,4 +1,4 @@
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -6,8 +6,7 @@ class Settings(BaseSettings):
     SECRET_KEY: str
     REDIS_URL: str
 
-    class Config:
-        env_file = ".env"
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
 
-settings = Settings()
+settings = Settings()  # type: ignore NOTE: this comment is only for the linter to ignore the fact that we are instantiating the Settings class without any arguments, which is valid because it will read from the .env file as specified in the model_config.
