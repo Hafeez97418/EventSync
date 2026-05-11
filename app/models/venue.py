@@ -53,6 +53,10 @@ class Event(Base):
         back_populates="event",
         cascade="all, delete-orphan",
     )
+    checkins: Mapped[list["Checkin"]] = relationship(
+        back_populates="event",
+        cascade="all, delete-orphan",
+    )
 
 
 class EventGuest(Base):
@@ -108,3 +112,43 @@ class Reminder(Base):
     sent: Mapped[bool] = mapped_column(Boolean, default=False)
 
     event: Mapped[Event | None] = relationship(back_populates="reminders")
+
+
+class Checkin(Base):
+    __tablename__ = "checkins"
+    __table_args__ = (UniqueConstraint("event_id", "user_id"),)
+
+    checkin_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    event_id: Mapped[int | None] = mapped_column(
+        ForeignKey("events.event_id", ondelete="CASCADE"),
+        index=True,
+    )
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        index=True,
+    )
+    qr_token: Mapped[str | None] = mapped_column(String(255))
+    checked_in: Mapped[bool] = mapped_column(Boolean, default=False)
+    checkin_time: Mapped[datetime | None] = mapped_column(DateTime)
+
+    event: Mapped[Event | None] = relationship(back_populates="checkins")
+    user: Mapped["User | None"] = relationship()
+
+
+class VenueRating(Base):
+    __tablename__ = "venue_ratings"
+
+    rating_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        index=True,
+    )
+    venue_id: Mapped[int | None] = mapped_column(
+        ForeignKey("venues.venue_id", ondelete="CASCADE"),
+        index=True,
+    )
+    rating: Mapped[int] = mapped_column(nullable=False)
+    review: Mapped[str | None] = mapped_column(Text)
+
+    venue: Mapped[Venue | None] = relationship()
+    user: Mapped["User | None"] = relationship()

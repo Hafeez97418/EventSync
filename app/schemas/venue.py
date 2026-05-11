@@ -32,3 +32,23 @@ class VenueAvailability(BaseModel):
     date: date
     is_available: bool
     conflicts: list[VenueBookingConflict]
+
+
+class VenueRatingCreate(BaseModel):
+    rating: int = Field(ge=1, le=5)
+    review: str | None = None
+
+
+class VenueRatingRead(VenueRatingCreate):
+    rating_id: int
+    user_id: int | None
+    venue_id: int | None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class VenueReviews(BaseModel):
+    venue_id: int
+    average_rating: float | None
+    rating_count: int
+    reviews: list[VenueRatingRead]

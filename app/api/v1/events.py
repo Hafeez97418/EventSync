@@ -7,8 +7,11 @@ from sqlalchemy.orm import selectinload
 
 from app.api.v1.users import get_current_user
 from app.core.database import get_db
-from app.models import Event, EventGuest, User, Venue, WaitlistEntry
+from app.models import Checkin, Event, EventGuest, User, Venue, WaitlistEntry
 from app.schemas.event import (
+    AttendanceStats,
+    CheckinCreate,
+    CheckinRead,
     EventCreate,
     EventGuestRead,
     EventRead,
@@ -101,6 +104,18 @@ async def count_confirmed_guests(event_id: int, db: AsyncSession) -> int:
         .where(
             EventGuest.event_id == event_id,
             EventGuest.rsvp_status == "going",
+        )
+    )
+    return result.scalar_one()
+
+
+async def count_rsvp_status(event_id: int, rsvp_status: str, db: AsyncSession) -> int:
+    result = await db.execute(
+        select(func.count())
+        .select_from(EventGuest)
+        .where(
+            EventGuest.event_id == event_id,
+            EventGuest.rsvp_status == rsvp_status,
         )
     )
     return result.scalar_one()
@@ -377,3 +392,61 @@ async def cancel_rsvp(
         await promote_next_waitlist_entry(event, db)
 
     await db.commit()
+
+
+@router.post("/{event_id}/checkin", response_model=CheckinRead, status_code=status.HTTP_201_CREATED)
+async def check_in_guest(
+    event_id: int,
+    payload: CheckinCreate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    event = await get_event_or_404(event_id, db)
+    rsvp = await get_user_rsvp(event.event_id, current_user.user_id, db)
+    if rsvp is None or rsvp.rsvp_status != "going":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only confirmed guests can check in.",
+        )
+
+    result = await db.execute(
+        select(Checkin).where(
+            Checkin.event_id == event.event_id,
+            Checkin.user_id == current_user.user_id,
+        )
+    )
+    checkin = result.scalar_one_or_none()
+    if checkin is None:
+        checkin = Checkin(event_id=event.event_id, user_id=current_user.user_id)
+        db.add(checkin)
+
+    checkin.qr_token = payload.qr_token
+    checkin.checked_in = True
+    checkin.checkin_time = datetime.utcnow()
+
+    await db.commit()
+    await db.refresh(checkin)
+    return checkin
+
+
+@router.get("/{event_id}/attendance", response_model=AttendanceStats)
+async def get_attendance(
+    event_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    event = await get_event_or_404(event_id, db)
+    ensure_event_owner(event, current_user)
+
+    checked_in_result = await db.execute(
+        select(func.count())
+        .select_from(Checkin)
+        .where(Checkin.event_id == event_id, Checkin.checked_in.is_(True))
+    )
+    return AttendanceStats(
+        event_id=event_id,
+        going=await count_rsvp_status(event_id, "going", db),
+        maybe=await count_rsvp_status(event_id, "maybe", db),
+        not_going=await count_rsvp_status(event_id, "not_going", db),
+        checked_in=checked_in_result.scalar_one(),
+    )

@@ -2,12 +2,20 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.users import get_current_user
 from app.core.database import get_db
-from app.models.venue import Event, Venue
-from app.schemas.venue import VenueAvailability, VenueCreate, VenueRead
+from app.models import Event, EventGuest, User, Venue, VenueRating
+from app.schemas.venue import (
+    VenueAvailability,
+    VenueCreate,
+    VenueRatingCreate,
+    VenueRatingRead,
+    VenueRead,
+    VenueReviews,
+)
 
 router = APIRouter()
 
@@ -67,4 +75,87 @@ async def get_venue_availability(
         date=availability_date,
         is_available=len(conflicts) == 0,
         conflicts=conflicts,
+    )
+
+
+@router.post("/{venue_id}/ratings", response_model=VenueRatingRead, status_code=status.HTTP_201_CREATED)
+async def create_venue_rating(
+    venue_id: int,
+    payload: VenueRatingCreate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    venue = await db.get(Venue, venue_id)
+    if venue is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Venue not found.",
+        )
+
+    completed_event_result = await db.execute(
+        select(Event)
+        .outerjoin(
+            EventGuest,
+            (EventGuest.event_id == Event.event_id)
+            & (EventGuest.user_id == current_user.user_id)
+            & (EventGuest.rsvp_status == "going"),
+        )
+        .where(
+            Event.venue_id == venue_id,
+            Event.event_date <= datetime.utcnow(),
+            or_(
+                Event.creator_id == current_user.user_id,
+                EventGuest.user_id == current_user.user_id,
+            ),
+        )
+        .limit(1)
+    )
+    if completed_event_result.scalar_one_or_none() is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Venue can only be rated after attending or organizing an event there.",
+        )
+
+    rating = VenueRating(
+        user_id=current_user.user_id,
+        venue_id=venue_id,
+        rating=payload.rating,
+        review=payload.review,
+    )
+    db.add(rating)
+    await db.commit()
+    await db.refresh(rating)
+    return rating
+
+
+@router.get("/{venue_id}/reviews", response_model=VenueReviews)
+async def get_venue_reviews(
+    venue_id: int,
+    db: AsyncSession = Depends(get_db),
+):
+    venue = await db.get(Venue, venue_id)
+    if venue is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Venue not found.",
+        )
+
+    result = await db.execute(
+        select(VenueRating)
+        .where(VenueRating.venue_id == venue_id)
+        .order_by(VenueRating.rating_id.desc())
+    )
+    reviews = result.scalars().all()
+
+    average_result = await db.execute(
+        select(func.avg(VenueRating.rating), func.count(VenueRating.rating_id)).where(
+            VenueRating.venue_id == venue_id
+        )
+    )
+    average_rating, rating_count = average_result.one()
+    return VenueReviews(
+        venue_id=venue_id,
+        average_rating=float(average_rating) if average_rating is not None else None,
+        rating_count=rating_count,
+        reviews=reviews,
     )

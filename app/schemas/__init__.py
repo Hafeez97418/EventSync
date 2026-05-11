@@ -8,6 +8,9 @@ from app.schemas.user import (
     UserRegister,
 )
 from app.schemas.event import (
+    AttendanceStats,
+    CheckinCreate,
+    CheckinRead,
     EventCreate,
     EventGuestRead,
     EventRead,
@@ -20,10 +23,16 @@ from app.schemas.venue import (
     VenueAvailability,
     VenueBookingConflict,
     VenueCreate,
+    VenueRatingCreate,
+    VenueRatingRead,
     VenueRead,
+    VenueReviews,
 )
 
 __all__ = [
+    "AttendanceStats",
+    "CheckinCreate",
+    "CheckinRead",
     "GuestPreferenceCreate",
     "GuestPreferenceRead",
     "EventCreate",
@@ -42,5 +51,8 @@ __all__ = [
     "VenueAvailability",
     "VenueBookingConflict",
     "VenueCreate",
+    "VenueRatingCreate",
+    "VenueRatingRead",
     "VenueRead",
+    "VenueReviews",
 ]

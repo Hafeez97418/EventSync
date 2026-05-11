@@ -62,3 +62,26 @@ class WaitlistRead(BaseModel):
     added_at: datetime | None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class CheckinCreate(BaseModel):
+    qr_token: str = Field(min_length=1, max_length=255)
+
+
+class CheckinRead(BaseModel):
+    checkin_id: int
+    event_id: int | None
+    user_id: int | None
+    qr_token: str | None
+    checked_in: bool
+    checkin_time: datetime | None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AttendanceStats(BaseModel):
+    event_id: int
+    going: int
+    maybe: int
+    not_going: int
+    checked_in: int
