@@ -1,0 +1,66 @@
+
+To build the EventSync backend comprehensively, here is the master list of endpoints derived from the ER diagram. This list follows a strict logical execution order, moving from foundational data to the complex "Smart" features.
+------------------------------
+## Phase 1: Identity & User Onboarding
+Foundation: Establishing the Users and guest_preference entities.
+
+* POST /auth/register: Creates the User record (email, password, user_id).
+* POST /auth/login: Authenticates the user to allow interaction with all other entities.
+* POST /users/profile/preferences: Populates the guest_preference entity (max_travel_km, budget_range) linked 1:1 to the User.
+* GET /users/profile: Retrieves current user data and preferences to personalize the dashboard.
+
+------------------------------
+## Phase 2: Infrastructure & Venue Setup
+Foundation: Establishing the Venues where events "Take Place."
+
+* POST /venues: Creates a Venue (address, city, capacity, latitude/longitude).
+* GET /venues: Lists all available venues for event organizers to choose from.
+* GET /venues/{id}/availability: Checks the "Takes Place" relationship to ensure no double-booking for specific dates.
+
+------------------------------
+## Phase 3: Event Creation & Management
+Core Logic: Executing the "Creates" relationship between Users and Events.
+
+* POST /events: The primary endpoint to create an Event entity, linking a User (Organiser) and a Venue.
+* GET /events: A "Smart" discovery endpoint that filters events based on a User's preferred_city.
+* GET /events/{id}: Fetches full details, including rsvp_deadline and description.
+* PATCH /events/{id}: Updates event details or changes the venue_id.
+* DELETE /events/{id}: Cancels the event and triggers a cascade to clear related reminders/waitlists.
+
+------------------------------
+## Phase 4: The "Smart" RSVP & Waitlist System
+Interaction: Managing the "Attend" and "Has" (Waitlist) relationships.
+
+* POST /events/{id}/rsvp: Creates an event_guests record. It must check capacity vs. rsvp_status.
+* GET /events/{id}/guests: Lists everyone attending the event for the organizer.
+* POST /events/{id}/waitlist: If event_guests count > capacity, user is added to the Waitlist entity with a position.
+* DELETE /events/{id}/rsvp: Cancels an RSVP. Internal Logic: Should automatically trigger the "Promote" function for the person at position 1 in the waitlist.
+
+------------------------------
+## Phase 5: Communication & Notifications
+Automation: Managing the "Sends" relationship to the reminders entity.
+
+* POST /reminders/schedule: Creates a reminder record (reminder_type, scheduled_time) for a specific event.
+* GET /users/notifications: Fetches all reminders where sent = true for the logged-in user.
+
+------------------------------
+## Phase 6: Event Day & Feedback
+Finalization: Executing "Tracks Attendance" and "Venue Ratings."
+
+* POST /events/{id}/checkin: Creates a Checkins record using the qr_token when a guest arrives.
+* GET /events/{id}/attendance: Provides real-time stats (checked_in vs. rsvp_status) for the organizer.
+* POST /venues/{id}/ratings: Creates a venue_ratings record (rating, review) after an event "Takes Place" there.
+* GET /venues/{id}/reviews: Aggregates all venue_ratings to show the venue’s reputation to future organizers.
+
+------------------------------
+## Summary Table: Entity Dependencies
+
+| Entity | Primary Dependency | Must be created... |
+|---|---|---|
+| Events | Users + Venues | After Phase 1 & 2 |
+| RSVPs | Events + Users | After Phase 3 |
+| Waitlist | Events (at capacity) | During Phase 4 |
+| Checkins | RSVPs + Events | During Phase 6 |
+
+Do you want to see the database migration script (SQL) that creates these tables and relationships based on the diagram?
+
