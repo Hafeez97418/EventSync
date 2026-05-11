@@ -1,0 +1,36 @@
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.schemas.venue import VenueRead
+
+
+class EventBase(BaseModel):
+    title: str | None = Field(default=None, max_length=150)
+    description: str | None = None
+    event_date: datetime | None = None
+    capacity: int | None = Field(default=None, gt=0)
+    rsvp_deadline: datetime | None = None
+    venue_id: int | None = None
+
+
+class EventCreate(EventBase):
+    title: str = Field(min_length=1, max_length=150)
+    event_date: datetime
+    venue_id: int
+
+
+class EventUpdate(EventBase):
+    @model_validator(mode="after")
+    def require_at_least_one_field(self):
+        if not self.model_fields_set:
+            raise ValueError("At least one event field must be provided.")
+        return self
+
+
+class EventRead(EventBase):
+    event_id: int
+    creator_id: int | None
+    venue: VenueRead | None = None
+
+    model_config = ConfigDict(from_attributes=True)

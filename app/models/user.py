@@ -20,6 +20,10 @@ class User(Base):
         uselist=False,
         lazy="selectin",
     )
+    events: Mapped[list["Event"]] = relationship(
+        back_populates="creator",
+        cascade="all, delete-orphan",
+    )
 
 
 class GuestPreference(Base):

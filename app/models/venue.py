@@ -40,3 +40,4 @@ class Event(Base):
     rsvp_deadline: Mapped[datetime | None] = mapped_column(DateTime)
 
     venue: Mapped[Venue | None] = relationship(back_populates="events")
+    creator: Mapped["User | None"] = relationship(back_populates="events")
