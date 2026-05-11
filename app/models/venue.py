@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -49,6 +49,10 @@ class Event(Base):
         back_populates="event",
         cascade="all, delete-orphan",
     )
+    reminders: Mapped[list["Reminder"]] = relationship(
+        back_populates="event",
+        cascade="all, delete-orphan",
+    )
 
 
 class EventGuest(Base):
@@ -89,3 +93,18 @@ class WaitlistEntry(Base):
 
     event: Mapped[Event | None] = relationship(back_populates="waitlist_entries")
     user: Mapped["User | None"] = relationship()
+
+
+class Reminder(Base):
+    __tablename__ = "reminders"
+
+    reminder_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    event_id: Mapped[int | None] = mapped_column(
+        ForeignKey("events.event_id", ondelete="CASCADE"),
+        index=True,
+    )
+    reminder_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    scheduled_time: Mapped[datetime | None] = mapped_column(DateTime)
+    sent: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    event: Mapped[Event | None] = relationship(back_populates="reminders")

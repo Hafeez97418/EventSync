@@ -15,6 +15,7 @@ from app.schemas.event import (
     RsvpCreate,
     WaitlistRead,
 )
+from app.schemas.reminder import ReminderRead, ReminderSchedule
 from app.schemas.venue import (
     VenueAvailability,
     VenueBookingConflict,
@@ -30,6 +31,8 @@ __all__ = [
     "EventRead",
     "EventUpdate",
     "RsvpCreate",
+    "ReminderRead",
+    "ReminderSchedule",
     "WaitlistRead",
     "Token",
     "UserLogin",

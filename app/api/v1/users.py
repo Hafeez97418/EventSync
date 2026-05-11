@@ -1,12 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.database import get_db
-from app.models import GuestPreference, User
-from app.schemas import GuestPreferenceCreate, GuestPreferenceRead, UserProfile
+from app.models import Event, EventGuest, GuestPreference, Reminder, User
+from app.schemas import GuestPreferenceCreate, GuestPreferenceRead, ReminderRead, UserProfile
 from app.utils.security import decode_access_token
 
 router = APIRouter()
@@ -77,3 +77,28 @@ async def save_preferences(
     await db.commit()
     await db.refresh(preferences)
     return preferences
+
+
+@router.get("/notifications", response_model=list[ReminderRead])
+async def get_notifications(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Reminder)
+        .join(Event, Event.event_id == Reminder.event_id)
+        .outerjoin(
+            EventGuest,
+            (EventGuest.event_id == Event.event_id)
+            & (EventGuest.user_id == current_user.user_id),
+        )
+        .where(
+            Reminder.sent.is_(True),
+            or_(
+                Event.creator_id == current_user.user_id,
+                EventGuest.user_id == current_user.user_id,
+            ),
+        )
+        .order_by(Reminder.scheduled_time.desc())
+    )
+    return result.scalars().all()
