@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -32,5 +33,32 @@ class EventRead(EventBase):
     event_id: int
     creator_id: int | None
     venue: VenueRead | None = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+RsvpStatus = Literal["going", "not_going", "maybe"]
+
+
+class RsvpCreate(BaseModel):
+    rsvp_status: RsvpStatus = "going"
+
+
+class EventGuestRead(BaseModel):
+    event_guest_id: int
+    event_id: int | None
+    user_id: int | None
+    rsvp_status: RsvpStatus
+    rsvp_time: datetime | None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class WaitlistRead(BaseModel):
+    waitlist_id: int
+    event_id: int | None
+    user_id: int | None
+    position: int
+    added_at: datetime | None
 
     model_config = ConfigDict(from_attributes=True)

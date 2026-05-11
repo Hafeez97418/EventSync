@@ -7,7 +7,14 @@ from app.schemas.user import (
     UserRead,
     UserRegister,
 )
-from app.schemas.event import EventCreate, EventRead, EventUpdate
+from app.schemas.event import (
+    EventCreate,
+    EventGuestRead,
+    EventRead,
+    EventUpdate,
+    RsvpCreate,
+    WaitlistRead,
+)
 from app.schemas.venue import (
     VenueAvailability,
     VenueBookingConflict,
@@ -19,8 +26,11 @@ __all__ = [
     "GuestPreferenceCreate",
     "GuestPreferenceRead",
     "EventCreate",
+    "EventGuestRead",
     "EventRead",
     "EventUpdate",
+    "RsvpCreate",
+    "WaitlistRead",
     "Token",
     "UserLogin",
     "UserProfile",

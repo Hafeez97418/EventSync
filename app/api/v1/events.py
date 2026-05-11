@@ -1,14 +1,21 @@
 from datetime import datetime, time, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.v1.users import get_current_user
 from app.core.database import get_db
-from app.models import Event, User, Venue
-from app.schemas.event import EventCreate, EventRead, EventUpdate
+from app.models import Event, EventGuest, User, Venue, WaitlistEntry
+from app.schemas.event import (
+    EventCreate,
+    EventGuestRead,
+    EventRead,
+    EventUpdate,
+    RsvpCreate,
+    WaitlistRead,
+)
 
 router = APIRouter()
 
@@ -71,6 +78,67 @@ def ensure_event_owner(event: Event, current_user: User) -> None:
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the event organizer can perform this action.",
         )
+
+
+async def get_user_rsvp(
+    event_id: int,
+    user_id: int,
+    db: AsyncSession,
+) -> EventGuest | None:
+    result = await db.execute(
+        select(EventGuest).where(
+            EventGuest.event_id == event_id,
+            EventGuest.user_id == user_id,
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def count_confirmed_guests(event_id: int, db: AsyncSession) -> int:
+    result = await db.execute(
+        select(func.count())
+        .select_from(EventGuest)
+        .where(
+            EventGuest.event_id == event_id,
+            EventGuest.rsvp_status == "going",
+        )
+    )
+    return result.scalar_one()
+
+
+async def promote_next_waitlist_entry(event: Event, db: AsyncSession) -> None:
+    result = await db.execute(
+        select(WaitlistEntry)
+        .where(WaitlistEntry.event_id == event.event_id)
+        .order_by(WaitlistEntry.position)
+        .limit(1)
+    )
+    next_entry = result.scalar_one_or_none()
+    if next_entry is None or next_entry.user_id is None:
+        return
+
+    existing_rsvp = await get_user_rsvp(event.event_id, next_entry.user_id, db)
+    if existing_rsvp is None:
+        existing_rsvp = EventGuest(
+            event_id=event.event_id,
+            user_id=next_entry.user_id,
+        )
+        db.add(existing_rsvp)
+
+    existing_rsvp.rsvp_status = "going"
+    existing_rsvp.rsvp_time = datetime.utcnow()
+    await db.delete(next_entry)
+    await compact_waitlist(event.event_id, db)
+
+
+async def compact_waitlist(event_id: int, db: AsyncSession) -> None:
+    result = await db.execute(
+        select(WaitlistEntry)
+        .where(WaitlistEntry.event_id == event_id)
+        .order_by(WaitlistEntry.position)
+    )
+    for index, entry in enumerate(result.scalars().all(), start=1):
+        entry.position = index
 
 
 @router.post("", response_model=EventRead, status_code=status.HTTP_201_CREATED)
@@ -173,4 +241,139 @@ async def delete_event(
     ensure_event_owner(event, current_user)
 
     await db.delete(event)
+    await db.commit()
+
+
+@router.post("/{event_id}/rsvp", response_model=EventGuestRead, status_code=status.HTTP_201_CREATED)
+async def create_rsvp(
+    event_id: int,
+    payload: RsvpCreate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    event = await get_event_or_404(event_id, db)
+    existing_rsvp = await get_user_rsvp(event_id, current_user.user_id, db)
+
+    if payload.rsvp_status == "going":
+        confirmed_count = await count_confirmed_guests(event_id, db)
+        already_confirmed = (
+            existing_rsvp is not None and existing_rsvp.rsvp_status == "going"
+        )
+        if event.capacity is not None and confirmed_count >= event.capacity and not already_confirmed:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Event is at capacity. Join the waitlist instead.",
+            )
+
+    if existing_rsvp is None:
+        existing_rsvp = EventGuest(event_id=event.event_id, user_id=current_user.user_id)
+        db.add(existing_rsvp)
+
+    existing_rsvp.rsvp_status = payload.rsvp_status
+    existing_rsvp.rsvp_time = datetime.utcnow()
+
+    if payload.rsvp_status == "going":
+        waitlist_result = await db.execute(
+            select(WaitlistEntry).where(
+                WaitlistEntry.event_id == event_id,
+                WaitlistEntry.user_id == current_user.user_id,
+            )
+        )
+        waitlist_entry = waitlist_result.scalar_one_or_none()
+        if waitlist_entry is not None:
+            await db.delete(waitlist_entry)
+            await compact_waitlist(event_id, db)
+
+    await db.commit()
+    await db.refresh(existing_rsvp)
+    return existing_rsvp
+
+
+@router.get("/{event_id}/guests", response_model=list[EventGuestRead])
+async def list_event_guests(
+    event_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    event = await get_event_or_404(event_id, db)
+    ensure_event_owner(event, current_user)
+
+    result = await db.execute(
+        select(EventGuest)
+        .where(EventGuest.event_id == event_id)
+        .order_by(EventGuest.rsvp_time)
+    )
+    return result.scalars().all()
+
+
+@router.post("/{event_id}/waitlist", response_model=WaitlistRead, status_code=status.HTTP_201_CREATED)
+async def join_waitlist(
+    event_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    event = await get_event_or_404(event_id, db)
+    confirmed_count = await count_confirmed_guests(event_id, db)
+    if event.capacity is not None and confirmed_count < event.capacity:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Event still has available capacity. RSVP instead.",
+        )
+
+    existing_rsvp = await get_user_rsvp(event_id, current_user.user_id, db)
+    if existing_rsvp is not None and existing_rsvp.rsvp_status == "going":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="User already has a confirmed RSVP.",
+        )
+
+    existing_waitlist = await db.execute(
+        select(WaitlistEntry).where(
+            WaitlistEntry.event_id == event_id,
+            WaitlistEntry.user_id == current_user.user_id,
+        )
+    )
+    if existing_waitlist.scalar_one_or_none() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="User is already on the waitlist.",
+        )
+
+    position_result = await db.execute(
+        select(func.coalesce(func.max(WaitlistEntry.position), 0)).where(
+            WaitlistEntry.event_id == event_id
+        )
+    )
+    position = position_result.scalar_one() + 1
+    waitlist_entry = WaitlistEntry(
+        event_id=event_id,
+        user_id=current_user.user_id,
+        position=position,
+        added_at=datetime.utcnow(),
+    )
+    db.add(waitlist_entry)
+    await db.commit()
+    await db.refresh(waitlist_entry)
+    return waitlist_entry
+
+
+@router.delete("/{event_id}/rsvp", status_code=status.HTTP_204_NO_CONTENT)
+async def cancel_rsvp(
+    event_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    event = await get_event_or_404(event_id, db)
+    rsvp = await get_user_rsvp(event_id, current_user.user_id, db)
+    if rsvp is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="RSVP not found.",
+        )
+
+    was_confirmed = rsvp.rsvp_status == "going"
+    await db.delete(rsvp)
+    if was_confirmed:
+        await promote_next_waitlist_entry(event, db)
+
     await db.commit()

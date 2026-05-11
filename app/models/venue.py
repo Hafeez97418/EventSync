@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, Numeric, String, Text
+from sqlalchemy import DateTime, ForeignKey, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -41,3 +41,51 @@ class Event(Base):
 
     venue: Mapped[Venue | None] = relationship(back_populates="events")
     creator: Mapped["User | None"] = relationship(back_populates="events")
+    guests: Mapped[list["EventGuest"]] = relationship(
+        back_populates="event",
+        cascade="all, delete-orphan",
+    )
+    waitlist_entries: Mapped[list["WaitlistEntry"]] = relationship(
+        back_populates="event",
+        cascade="all, delete-orphan",
+    )
+
+
+class EventGuest(Base):
+    __tablename__ = "event_guests"
+    __table_args__ = (UniqueConstraint("event_id", "user_id"),)
+
+    event_guest_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    event_id: Mapped[int | None] = mapped_column(
+        ForeignKey("events.event_id", ondelete="CASCADE"),
+        index=True,
+    )
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        index=True,
+    )
+    rsvp_status: Mapped[str] = mapped_column(String(20), default="maybe")
+    rsvp_time: Mapped[datetime | None] = mapped_column(DateTime)
+
+    event: Mapped[Event | None] = relationship(back_populates="guests")
+    user: Mapped["User | None"] = relationship()
+
+
+class WaitlistEntry(Base):
+    __tablename__ = "waitlist"
+    __table_args__ = (UniqueConstraint("event_id", "user_id"),)
+
+    waitlist_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    event_id: Mapped[int | None] = mapped_column(
+        ForeignKey("events.event_id", ondelete="CASCADE"),
+        index=True,
+    )
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.user_id", ondelete="CASCADE"),
+        index=True,
+    )
+    position: Mapped[int] = mapped_column(nullable=False)
+    added_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    event: Mapped[Event | None] = relationship(back_populates="waitlist_entries")
+    user: Mapped["User | None"] = relationship()
