@@ -47,7 +47,7 @@ export default function Dashboard({ userId, onLogout }: DashboardProps) {
 
   return (
     <div className="min-h-screen bg-zinc-950 flex flex-col">
-      {/* Top nav */}
+      {/* Top nav keeps the app sections reachable without a full page reload. */}
       <header className="border-b border-zinc-800 bg-zinc-950/80 backdrop-blur-sm sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2">
@@ -59,7 +59,7 @@ export default function Dashboard({ userId, onLogout }: DashboardProps) {
             <span className="text-sm font-bold text-zinc-100 tracking-tight">EventSync</span>
           </div>
 
-          {/* Tabs (desktop) */}
+          {/* Desktop tabs are the primary navigation for larger screens. */}
           <nav className="hidden sm:flex items-center gap-1">
             {tabs.map(t => (
               <button
@@ -80,7 +80,7 @@ export default function Dashboard({ userId, onLogout }: DashboardProps) {
           <Button size="sm" variant="ghost" onClick={onLogout}>Sign Out</Button>
         </div>
 
-        {/* Mobile tabs */}
+        {/* Mobile tabs are split out so the layout stays usable on small screens. */}
         <div className="sm:hidden flex border-t border-zinc-800">
           {tabs.map(t => (
             <button
@@ -97,7 +97,7 @@ export default function Dashboard({ userId, onLogout }: DashboardProps) {
         </div>
       </header>
 
-      {/* Content */}
+      {/* Main content swaps the active section without losing app state. */}
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-6">
         {tab === "events" && <EventsView currentUserId={userId} />}
         {tab === "venues" && <VenuesView currentUserId={userId} />}

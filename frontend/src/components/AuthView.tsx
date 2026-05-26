@@ -24,6 +24,7 @@ export default function AuthView({ onAuth }: AuthViewProps) {
     try {
       if (mode === "login") {
         const res = await authApi.login(email, password);
+        // Persist the token locally so the app can restore the session on refresh.
         localStorage.setItem("access_token", res.access_token);
         onAuth(res.access_token);
       } else {
@@ -35,6 +36,7 @@ export default function AuthView({ onAuth }: AuthViewProps) {
           phone: phone || null,
         });
         const res = await authApi.login(email, password);
+        // After registration we log in immediately so the user lands in the app.
         localStorage.setItem("access_token", res.access_token);
         onAuth(res.access_token);
       }

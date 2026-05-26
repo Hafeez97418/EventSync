@@ -13,7 +13,12 @@ def _utc_naive(value: datetime) -> datetime:
 
 
 async def deliver_due_reminders(db: AsyncSession) -> int:
-    """Mark reminders whose scheduled time has passed as sent."""
+    """Mark reminders whose scheduled time has passed as sent.
+
+    The app does not run a dedicated background queue yet, so this helper is
+    called opportunistically from request handlers that need fresh notification
+    state.
+    """
     now = datetime.utcnow()
     result = await db.execute(
         select(Reminder).where(

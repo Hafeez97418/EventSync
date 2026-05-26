@@ -12,5 +12,6 @@ app = FastAPI(
 
 app.include_router(api_router, prefix="/api/v1")
 
-# serve frontend build
+# Serve the compiled frontend from the same FastAPI app.
+# This keeps local development and production deployment paths simple.
 app.mount("/", StaticFiles(directory="frontend/dist", html=True), name="frontend")
