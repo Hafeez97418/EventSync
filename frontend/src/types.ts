@@ -109,6 +109,7 @@ export interface RsvpRead {
   user_id: number | null;
   rsvp_status: RsvpStatus;
   rsvp_time: string | null;
+  qr_token: string | null;
 }
 
 export interface EventGuestRead {
@@ -117,6 +118,7 @@ export interface EventGuestRead {
   user_id: number | null;
   rsvp_status: RsvpStatus;
   rsvp_time: string | null;
+  qr_token: string | null;
 }
 
 export interface WaitlistRead {

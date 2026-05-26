@@ -79,6 +79,7 @@ class EventGuest(Base):
     )
     rsvp_status: Mapped[str] = mapped_column(String(20), default="maybe")
     rsvp_time: Mapped[datetime | None] = mapped_column(DateTime)
+    qr_token: Mapped[str | None] = mapped_column(String(255))
 
     event: Mapped[Event | None] = relationship(back_populates="guests")
     user: Mapped["User | None"] = relationship()

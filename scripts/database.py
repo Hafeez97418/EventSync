@@ -87,6 +87,7 @@ CREATE TABLE IF NOT EXISTS event_guests (
     user_id INT,
     rsvp_status ENUM('going','not_going','maybe') DEFAULT 'maybe',
     rsvp_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    qr_token VARCHAR(255),
     UNIQUE(event_id, user_id),
     FOREIGN KEY (event_id) REFERENCES events(event_id) ON DELETE CASCADE,
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE

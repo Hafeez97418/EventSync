@@ -1,4 +1,5 @@
 from datetime import datetime, time, timedelta
+import secrets
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
@@ -286,6 +287,11 @@ async def create_rsvp(
 
     existing_rsvp.rsvp_status = payload.rsvp_status
     existing_rsvp.rsvp_time = datetime.utcnow()
+    if payload.rsvp_status == "going":
+        if not existing_rsvp.qr_token:
+            existing_rsvp.qr_token = secrets.token_urlsafe(24)
+    else:
+        existing_rsvp.qr_token = None
 
     if payload.rsvp_status == "going":
         waitlist_result = await db.execute(
@@ -402,22 +408,30 @@ async def check_in_guest(
     db: AsyncSession = Depends(get_db),
 ):
     event = await get_event_or_404(event_id, db)
-    rsvp = await get_user_rsvp(event.event_id, current_user.user_id, db)
+    ensure_event_owner(event, current_user)
+
+    result = await db.execute(
+        select(EventGuest).where(
+            EventGuest.event_id == event.event_id,
+            EventGuest.qr_token == payload.qr_token,
+        )
+    )
+    rsvp = result.scalar_one_or_none()
     if rsvp is None or rsvp.rsvp_status != "going":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only confirmed guests can check in.",
+            detail="No confirmed guest matches that QR token.",
         )
 
     result = await db.execute(
         select(Checkin).where(
             Checkin.event_id == event.event_id,
-            Checkin.user_id == current_user.user_id,
+            Checkin.user_id == rsvp.user_id,
         )
     )
     checkin = result.scalar_one_or_none()
     if checkin is None:
-        checkin = Checkin(event_id=event.event_id, user_id=current_user.user_id)
+        checkin = Checkin(event_id=event.event_id, user_id=rsvp.user_id)
         db.add(checkin)
 
     checkin.qr_token = payload.qr_token

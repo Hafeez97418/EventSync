@@ -50,6 +50,7 @@ class EventGuestRead(BaseModel):
     user_id: int | None
     rsvp_status: RsvpStatus
     rsvp_time: datetime | None
+    qr_token: str | None
 
     model_config = ConfigDict(from_attributes=True)
 

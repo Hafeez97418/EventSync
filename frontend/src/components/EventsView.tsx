@@ -142,6 +142,7 @@ function EventDetail({
   const [rsvpLoading, setRsvpLoading] = useState(false);
   const [qrToken, setQrToken] = useState("");
   const [checkinMsg, setCheckinMsg] = useState("");
+  const [myQrToken, setMyQrToken] = useState("");
   const [waitlistMsg, setWaitlistMsg] = useState("");
   const [guests, setGuests] = useState<EventGuestRead[]>([]);
   const [attendance, setAttendance] = useState<AttendanceStats | null>(null);
@@ -151,15 +152,16 @@ function EventDetail({
   const [showReminder, setShowReminder] = useState(false);
 
   useEffect(() => {
-    setRsvpStatus(null); setCheckinMsg(""); setWaitlistMsg(""); setError("");
+    setRsvpStatus(null); setCheckinMsg(""); setMyQrToken(""); setWaitlistMsg(""); setError("");
     setGuests([]); setAttendance(null);
   }, [event.event_id]);
 
   async function handleRsvp(status: RsvpStatus) {
     setRsvpLoading(true); setError("");
     try {
-      await eventsApi.rsvp(event.event_id, status);
+      const r = await eventsApi.rsvp(event.event_id, status);
       setRsvpStatus(status);
+      setMyQrToken(status === "going" ? (r.qr_token ?? "") : "");
     } catch (e: any) { setError(e.message); }
     finally { setRsvpLoading(false); }
   }
@@ -269,7 +271,8 @@ function EventDetail({
       </Card>
 
       {/* Check-in */}
-      <Card>
+      {isOrganizer && (
+        <Card>
         <SectionHeader title="Check-In" />
         <form onSubmit={handleCheckin} className="flex gap-2">
           <Input
@@ -281,7 +284,20 @@ function EventDetail({
           <Button type="submit" size="sm">Check In</Button>
         </form>
         {checkinMsg && <p className="text-xs text-emerald-400 mt-2">{checkinMsg}</p>}
-      </Card>
+        </Card>
+      )}
+
+      {!isOrganizer && myQrToken && (
+        <Card>
+          <SectionHeader title="Your QR Token" />
+          <p className="text-xs text-zinc-400 mb-2">
+            Share this with the organizer or present it at check-in.
+          </p>
+          <div className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-200 break-all">
+            {myQrToken}
+          </div>
+        </Card>
+      )}
 
       {/* Organizer section */}
       {isOrganizer && (
