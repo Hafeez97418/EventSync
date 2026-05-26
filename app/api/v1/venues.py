@@ -188,6 +188,18 @@ async def create_venue_rating(
             detail="Venue can only be rated after attending or organizing an event there.",
         )
 
+    existing_rating_result = await db.execute(
+        select(VenueRating).where(
+            VenueRating.user_id == current_user.user_id,
+            VenueRating.venue_id == venue_id,
+        )
+    )
+    if existing_rating_result.scalar_one_or_none() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="You have already rated this venue.",
+        )
+
     rating = VenueRating(
         user_id=current_user.user_id,
         venue_id=venue_id,

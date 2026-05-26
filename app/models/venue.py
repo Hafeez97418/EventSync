@@ -142,6 +142,7 @@ class Checkin(Base):
 
 class VenueRating(Base):
     __tablename__ = "venue_ratings"
+    __table_args__ = (UniqueConstraint("user_id", "venue_id"),)
 
     rating_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     user_id: Mapped[int | None] = mapped_column(

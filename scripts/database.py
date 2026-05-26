@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS venue_ratings (
     venue_id INT,
     rating INT,
     review TEXT,
+    UNIQUE KEY uq_venue_ratings_user_venue (user_id, venue_id),
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
     FOREIGN KEY (venue_id) REFERENCES venues(venue_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
@@ -170,6 +171,25 @@ def ensure_venue_owner_column(cursor):
         )
 
 
+def ensure_venue_rating_unique_constraint(cursor):
+    cursor.execute(
+        """
+        SELECT COUNT(*)
+        FROM information_schema.statistics
+        WHERE table_schema = DATABASE()
+          AND table_name = 'venue_ratings'
+          AND index_name = 'uq_venue_ratings_user_venue'
+        """
+    )
+    if cursor.fetchone()[0] == 0:
+        cursor.execute(
+            """
+            ALTER TABLE venue_ratings
+            ADD CONSTRAINT uq_venue_ratings_user_venue UNIQUE (user_id, venue_id)
+            """
+        )
+
+
 def run():
     conn = pymysql.connect(**connection)
     cursor = conn.cursor()
@@ -180,6 +200,7 @@ def run():
             cursor.execute(stmt)
 
     ensure_venue_owner_column(cursor)
+    ensure_venue_rating_unique_constraint(cursor)
 
     conn.commit()
     cursor.close()
