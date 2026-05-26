@@ -23,6 +23,10 @@ export default function App() {
       .catch(() => { clearAuth(); setToken(null); });
   }, [token]);
 
+  useEffect(() => {
+    document.title = token ? "EventSync | Dashboard" : "EventSync | Sign In";
+  }, [token]);
+
   function handleAuth(newToken: string) {
     setToken(newToken);
   }

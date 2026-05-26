@@ -7,6 +7,7 @@ from sqlalchemy.orm import selectinload
 from app.core.database import get_db
 from app.models import Event, EventGuest, GuestPreference, Reminder, User
 from app.schemas import GuestPreferenceCreate, GuestPreferenceRead, ReminderRead, UserProfile
+from app.services.reminder_delivery import deliver_due_reminders
 from app.utils.security import decode_access_token
 
 router = APIRouter()
@@ -84,6 +85,7 @@ async def get_notifications(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    await deliver_due_reminders(db)
     result = await db.execute(
         select(Reminder)
         .join(Event, Event.event_id == Reminder.event_id)
