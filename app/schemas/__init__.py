@@ -27,6 +27,7 @@ from app.schemas.venue import (
     VenueRatingRead,
     VenueRead,
     VenueReviews,
+    VenueUpdate,
 )
 
 __all__ = [
@@ -55,4 +56,5 @@ __all__ = [
     "VenueRatingRead",
     "VenueRead",
     "VenueReviews",
+    "VenueUpdate",
 ]

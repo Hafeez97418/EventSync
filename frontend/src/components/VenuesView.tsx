@@ -3,7 +3,7 @@ import { venuesApi } from "../library/api";
 import type { VenueRead, VenueReviews } from "../types";
 import { Button, Input, Textarea, Modal, Alert, Card, SectionHeader, Spinner, Badge, StarRating } from "./ui";
 
-export default function VenuesView({ isAuthenticated }: { isAuthenticated: boolean }) {
+export default function VenuesView({ currentUserId }: { currentUserId: number | null }) {
   const [venues, setVenues] = useState<VenueRead[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -22,7 +22,7 @@ export default function VenuesView({ isAuthenticated }: { isAuthenticated: boole
       <div className="lg:col-span-1 flex flex-col gap-3">
         <SectionHeader
           title="Venues"
-          action={<Button size="sm" onClick={() => setShowCreate(true)}>+ New</Button>}
+          action={currentUserId !== null && <Button size="sm" onClick={() => setShowCreate(true)}>+ New</Button>}
         />
         {error && <Alert message={error} />}
         {loading ? <Spinner /> : (
@@ -41,6 +41,7 @@ export default function VenuesView({ isAuthenticated }: { isAuthenticated: boole
                   </div>
                   <div className="shrink-0 text-right">
                     <p className="text-xs text-zinc-500">Cap: {v.capacity}</p>
+                    {currentUserId !== null && v.user_id === currentUserId && <Badge label="Mine" variant="success" />}
                     {v.price_range && <Badge label={v.price_range} variant="info" />}
                   </div>
                 </div>
@@ -52,7 +53,18 @@ export default function VenuesView({ isAuthenticated }: { isAuthenticated: boole
 
       <div className="lg:col-span-2">
         {selected ? (
-          <VenueDetail venue={selected} isAuthenticated={isAuthenticated} />
+          <VenueDetail
+            venue={selected}
+            currentUserId={currentUserId}
+            onUpdated={(updated) => {
+              setVenues(vs => vs.map(v => v.venue_id === updated.venue_id ? updated : v));
+              setSelected(updated);
+            }}
+            onDeleted={(venueId) => {
+              setVenues(vs => vs.filter(v => v.venue_id !== venueId));
+              setSelected(null);
+            }}
+          />
         ) : (
           <div className="flex items-center justify-center h-64 text-zinc-600 text-sm border border-dashed border-zinc-800 rounded-xl">
             Select a venue to view details
@@ -69,7 +81,12 @@ export default function VenuesView({ isAuthenticated }: { isAuthenticated: boole
   );
 }
 
-function VenueDetail({ venue, isAuthenticated }: { venue: VenueRead; isAuthenticated: boolean }) {
+function VenueDetail({ venue, currentUserId, onUpdated, onDeleted }: {
+  venue: VenueRead;
+  currentUserId: number | null;
+  onUpdated: (venue: VenueRead) => void;
+  onDeleted: (venueId: number) => void;
+}) {
   const [availDate, setAvailDate] = useState("");
   const [availability, setAvailability] = useState<any>(null);
   const [availLoading, setAvailLoading] = useState(false);
@@ -80,6 +97,13 @@ function VenueDetail({ venue, isAuthenticated }: { venue: VenueRead; isAuthentic
   const [ratingLoading, setRatingLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [showEdit, setShowEdit] = useState(false);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const isOwner = currentUserId !== null && venue.user_id === currentUserId;
+  const isAuthenticated = currentUserId !== null;
+  const ownershipMessage = venue.user_id === null
+    ? "This venue has no owner assigned yet."
+    : "Only the venue owner can edit or delete it.";
 
   async function checkAvailability() {
     if (!availDate) return;
@@ -109,10 +133,45 @@ function VenueDetail({ venue, isAuthenticated }: { venue: VenueRead; isAuthentic
     finally { setRatingLoading(false); }
   }
 
+  async function deleteVenue() {
+    if (!confirm("Delete this venue? Events using it will keep their event details but lose the venue link.")) return;
+    setError(""); setSuccess(""); setDeleteLoading(true);
+    try {
+      await venuesApi.delete(venue.venue_id);
+      onDeleted(venue.venue_id);
+    } catch (e: any) { setError(e.message); }
+    finally { setDeleteLoading(false); }
+  }
+
   return (
     <div className="space-y-4">
       <Card>
-        <h2 className="text-lg font-semibold text-zinc-100 mb-1">{venue.name ?? "Unnamed Venue"}</h2>
+        <div className="flex items-start justify-between gap-3 mb-1">
+          <h2 className="text-lg font-semibold text-zinc-100">{venue.name ?? "Unnamed Venue"}</h2>
+          {isAuthenticated && (
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={!isOwner}
+                title={isOwner ? "Edit venue" : ownershipMessage}
+                onClick={() => setShowEdit(true)}
+              >
+                Edit
+              </Button>
+              <Button
+                size="sm"
+                variant="danger"
+                disabled={!isOwner}
+                loading={deleteLoading}
+                title={isOwner ? "Delete venue" : ownershipMessage}
+                onClick={deleteVenue}
+              >
+                Delete
+              </Button>
+            </div>
+          )}
+        </div>
         <p className="text-sm text-zinc-400 mb-3">{venue.address}, {venue.city}</p>
         <div className="grid grid-cols-3 gap-3 text-xs">
           <div>
@@ -195,7 +254,82 @@ function VenueDetail({ venue, isAuthenticated }: { venue: VenueRead; isAuthentic
           </form>
         )}
       </Card>
+      <EditVenueModal
+        open={showEdit}
+        venue={venue}
+        onClose={() => setShowEdit(false)}
+        onUpdated={(updated) => { onUpdated(updated); setShowEdit(false); }}
+      />
     </div>
+  );
+}
+
+function EditVenueModal({ open, venue, onClose, onUpdated }: {
+  open: boolean; venue: VenueRead; onClose: () => void; onUpdated: (v: VenueRead) => void;
+}) {
+  const [form, setForm] = useState({
+    name: venue.name ?? "",
+    address: venue.address,
+    city: venue.city,
+    capacity: String(venue.capacity),
+    latitude: String(venue.latitude),
+    longitude: String(venue.longitude),
+    price_range: venue.price_range ?? "",
+  });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) => setForm(f => ({ ...f, [k]: e.target.value }));
+
+  useEffect(() => {
+    if (!open) return;
+    setForm({
+      name: venue.name ?? "",
+      address: venue.address,
+      city: venue.city,
+      capacity: String(venue.capacity),
+      latitude: String(venue.latitude),
+      longitude: String(venue.longitude),
+      price_range: venue.price_range ?? "",
+    });
+    setError("");
+  }, [open, venue]);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault(); setError(""); setLoading(true);
+    try {
+      const updated = await venuesApi.patch(venue.venue_id, {
+        name: form.name || null,
+        address: form.address,
+        city: form.city,
+        capacity: parseInt(form.capacity),
+        latitude: parseFloat(form.latitude),
+        longitude: parseFloat(form.longitude),
+        price_range: form.price_range || null,
+      });
+      onUpdated(updated);
+    } catch (e: any) { setError(e.message); }
+    finally { setLoading(false); }
+  }
+
+  return (
+    <Modal open={open} onClose={onClose} title="Edit Venue">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <Input label="Name" value={form.name} onChange={set("name")} placeholder="Venue name" />
+        <Input label="Address" value={form.address} onChange={set("address")} required placeholder="123 Main St" />
+        <Input label="City" value={form.city} onChange={set("city")} required placeholder="San Francisco" />
+        <Input label="Capacity" type="number" value={form.capacity} onChange={set("capacity")} required />
+        <div className="grid grid-cols-2 gap-3">
+          <Input label="Latitude" type="number" step="any" value={form.latitude} onChange={set("latitude")} required />
+          <Input label="Longitude" type="number" step="any" value={form.longitude} onChange={set("longitude")} required />
+        </div>
+        <Input label="Price Range" value={form.price_range} onChange={set("price_range")} placeholder="$-$$$$" />
+        {error && <Alert message={error} />}
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose} type="button">Cancel</Button>
+          <Button type="submit" loading={loading}>Save Changes</Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

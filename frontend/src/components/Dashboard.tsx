@@ -100,7 +100,7 @@ export default function Dashboard({ userId, onLogout }: DashboardProps) {
       {/* Content */}
       <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 py-6">
         {tab === "events" && <EventsView currentUserId={userId} />}
-        {tab === "venues" && <VenuesView isAuthenticated={!!userId} />}
+        {tab === "venues" && <VenuesView currentUserId={userId} />}
         {tab === "profile" && <ProfileView />}
       </main>
     </div>

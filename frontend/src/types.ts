@@ -29,6 +29,7 @@ export interface PreferencesInput {
 
 export interface VenueRead {
   venue_id: number;
+  user_id: number | null;
   name: string | null;
   address: string;
   city: string;

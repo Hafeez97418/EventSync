@@ -24,6 +24,7 @@ class User(Base):
         back_populates="creator",
         cascade="all, delete-orphan",
     )
+    venues: Mapped[list["Venue"]] = relationship(back_populates="owner")
 
 
 class GuestPreference(Base):

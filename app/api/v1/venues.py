@@ -15,14 +15,29 @@ from app.schemas.venue import (
     VenueRatingRead,
     VenueRead,
     VenueReviews,
+    VenueUpdate,
 )
 
 router = APIRouter()
 
 
+def ensure_venue_owner(venue: Venue, current_user: User) -> None:
+    if venue.user_id != current_user.user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the venue owner can perform this action.",
+        )
+
+
 @router.post("", response_model=VenueRead, status_code=status.HTTP_201_CREATED)
-async def create_venue(payload: VenueCreate, db: AsyncSession = Depends(get_db)):
+async def create_venue(
+    payload: VenueCreate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Create a venue owned by the authenticated user."""
     venue = Venue(
+        user_id=current_user.user_id,
         name=payload.name,
         address=payload.address,
         city=payload.city,
@@ -39,8 +54,58 @@ async def create_venue(payload: VenueCreate, db: AsyncSession = Depends(get_db))
 
 @router.get("", response_model=list[VenueRead])
 async def list_venues(db: AsyncSession = Depends(get_db)):
+    """Return all venues, grouped predictably by city and then venue name."""
     result = await db.execute(select(Venue).order_by(Venue.city, Venue.name))
     return result.scalars().all()
+
+
+@router.patch("/{venue_id}", response_model=VenueRead)
+async def update_venue(
+    venue_id: int,
+    payload: VenueUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Update venue details when requested by the venue owner."""
+    venue = await db.get(Venue, venue_id)
+    if venue is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Venue not found.",
+        )
+    ensure_venue_owner(venue, current_user)
+
+    update_data = payload.model_dump(exclude_unset=True)
+    if "latitude" in update_data and update_data["latitude"] is not None:
+        update_data["latitude"] = Decimal(str(update_data["latitude"]))
+    if "longitude" in update_data and update_data["longitude"] is not None:
+        update_data["longitude"] = Decimal(str(update_data["longitude"]))
+
+    for field, value in update_data.items():
+        setattr(venue, field, value)
+
+    await db.commit()
+    await db.refresh(venue)
+    return venue
+
+
+@router.delete("/{venue_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_venue(
+    venue_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete a venue when requested by the venue owner."""
+    venue = await db.get(Venue, venue_id)
+    if venue is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Venue not found.",
+        )
+    ensure_venue_owner(venue, current_user)
+
+    await db.delete(venue)
+    await db.commit()
 
 
 @router.get("/{venue_id}/availability", response_model=VenueAvailability)
@@ -49,6 +114,7 @@ async def get_venue_availability(
     availability_date: date = Query(..., alias="date"),
     db: AsyncSession = Depends(get_db),
 ):
+    """Check whether a venue has any scheduled events on a specific date."""
     venue = await db.get(Venue, venue_id)
     if venue is None:
         raise HTTPException(
@@ -56,6 +122,8 @@ async def get_venue_availability(
             detail="Venue not found.",
         )
 
+    # Compare against a half-open day range so all times on the requested date
+    # match, without leaking into the next day at exactly midnight.
     start_of_day = datetime.combine(availability_date, time.min)
     end_of_day = start_of_day + timedelta(days=1)
 
@@ -85,6 +153,7 @@ async def create_venue_rating(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    """Create a rating after confirming the user has used this venue."""
     venue = await db.get(Venue, venue_id)
     if venue is None:
         raise HTTPException(
@@ -92,6 +161,9 @@ async def create_venue_rating(
             detail="Venue not found.",
         )
 
+    # A venue can be reviewed by someone who organized a completed event there
+    # or attended one with a positive RSVP. The outer join allows creator-only
+    # matches to pass even when there is no matching guest row.
     completed_event_result = await db.execute(
         select(Event)
         .outerjoin(
@@ -133,6 +205,7 @@ async def get_venue_reviews(
     venue_id: int,
     db: AsyncSession = Depends(get_db),
 ):
+    """Return venue reviews together with aggregate rating metadata."""
     venue = await db.get(Venue, venue_id)
     if venue is None:
         raise HTTPException(
@@ -147,6 +220,8 @@ async def get_venue_reviews(
     )
     reviews = result.scalars().all()
 
+    # Fetch the aggregate in the database so the endpoint does not need to load
+    # or iterate every rating just to compute summary values.
     average_result = await db.execute(
         select(func.avg(VenueRating.rating), func.count(VenueRating.rating_id)).where(
             VenueRating.venue_id == venue_id

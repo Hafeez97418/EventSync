@@ -11,6 +11,10 @@ class Venue(Base):
     __tablename__ = "venues"
 
     venue_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.user_id", ondelete="SET NULL"),
+        index=True,
+    )
     name: Mapped[str | None] = mapped_column(String(150))
     address: Mapped[str] = mapped_column(Text, nullable=False)
     city: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
@@ -19,6 +23,7 @@ class Venue(Base):
     capacity: Mapped[int] = mapped_column(nullable=False)
     price_range: Mapped[str | None] = mapped_column(String(50))
 
+    owner: Mapped["User | None"] = relationship(back_populates="venues")
     events: Mapped[list["Event"]] = relationship(back_populates="venue")
 
 

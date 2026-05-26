@@ -66,7 +66,11 @@ export const usersApi = {
 export const venuesApi = {
   list: () => req<VenueRead[]>("/venues"),
   create: (data: VenueInput) =>
-    req<VenueRead>("/venues", { method: "POST", body: JSON.stringify(data) }),
+    req<VenueRead>("/venues", { method: "POST", body: JSON.stringify(data) }, true),
+  patch: (venue_id: number, data: Partial<VenueInput>) =>
+    req<VenueRead>(`/venues/${venue_id}`, { method: "PATCH", body: JSON.stringify(data) }, true),
+  delete: (venue_id: number) =>
+    req<void>(`/venues/${venue_id}`, { method: "DELETE" }, true),
   checkAvailability: (venue_id: number, date: string) =>
     req<VenueAvailability>(`/venues/${venue_id}/availability?date=${date}`),
   getReviews: (venue_id: number) =>

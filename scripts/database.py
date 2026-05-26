@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS guest_preferences (
 
 CREATE TABLE IF NOT EXISTS venues (
     venue_id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT,
     name VARCHAR(150),
     address TEXT,
     city VARCHAR(100),
@@ -50,7 +51,9 @@ CREATE TABLE IF NOT EXISTS venues (
     longitude DECIMAL(10,7),
     capacity INT,
     price_range VARCHAR(50),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX ix_venues_user_id (user_id),
+    CONSTRAINT fk_venues_user_id FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS events (
@@ -123,6 +126,50 @@ CREATE TABLE IF NOT EXISTS checkins (
 """
 
 
+def ensure_venue_owner_column(cursor):
+    cursor.execute(
+        """
+        SELECT COUNT(*)
+        FROM information_schema.columns
+        WHERE table_schema = DATABASE()
+          AND table_name = 'venues'
+          AND column_name = 'user_id'
+        """
+    )
+    if cursor.fetchone()[0] == 0:
+        cursor.execute("ALTER TABLE venues ADD COLUMN user_id INT NULL AFTER venue_id")
+
+    cursor.execute(
+        """
+        SELECT COUNT(*)
+        FROM information_schema.statistics
+        WHERE table_schema = DATABASE()
+          AND table_name = 'venues'
+          AND index_name = 'ix_venues_user_id'
+        """
+    )
+    if cursor.fetchone()[0] == 0:
+        cursor.execute("CREATE INDEX ix_venues_user_id ON venues (user_id)")
+
+    cursor.execute(
+        """
+        SELECT COUNT(*)
+        FROM information_schema.referential_constraints
+        WHERE constraint_schema = DATABASE()
+          AND table_name = 'venues'
+          AND constraint_name = 'fk_venues_user_id'
+        """
+    )
+    if cursor.fetchone()[0] == 0:
+        cursor.execute(
+            """
+            ALTER TABLE venues
+            ADD CONSTRAINT fk_venues_user_id
+            FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE SET NULL
+            """
+        )
+
+
 def run():
     conn = pymysql.connect(**connection)
     cursor = conn.cursor()
@@ -131,6 +178,8 @@ def run():
         stmt = statement.strip()
         if stmt:
             cursor.execute(stmt)
+
+    ensure_venue_owner_column(cursor)
 
     conn.commit()
     cursor.close()
